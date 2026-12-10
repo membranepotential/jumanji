@@ -1,6 +1,6 @@
 pkgbase = jumanji
 	pkgdesc = A zathura-inspired markdown reader: minimal chrome, vim keybindings, real typography
-	pkgver = 1.15.2
+	pkgver = 1.16.0
 	pkgrel = 1
 	url = https://github.com/membranepotential/jumanji
 	arch = x86_64
@@ -10,7 +10,7 @@ pkgbase = jumanji
 	depends = gtk4
 	depends = webkitgtk-6.0
 	optdepends = xdg-utils: register jumanji as the default handler for text/markdown
-	source = jumanji-1.15.2.tar.gz::https://github.com/membranepotential/jumanji/archive/refs/tags/v1.15.2.tar.gz
-	sha256sums = 818a456618bc8a7c87fc62a3898ac8e73da4bd56e1e6fcf6bf39fb78382156d9
+	source = jumanji-1.16.0.tar.gz::https://github.com/membranepotential/jumanji/archive/refs/tags/v1.16.0.tar.gz
+	sha256sums = 13390bef4926d8401192bea1f3f582d25161a8a9119cfeecebdef17f711abf03
 
 pkgname = jumanji
