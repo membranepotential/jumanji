@@ -83,6 +83,8 @@ core, never back.
 - `src/publish/` — `jumanji publish` (D15): a second front end over core,
   no window. Same import ban as the controller; `main` dispatches to it
   before any GTK init, so it runs without a display.
+- `src/check.rs` — `jumanji check` (D16): a third front end, same rules;
+  the problems themselves are `core::check`'s.
 - New features start with types in core, then a controller flow, then (only
   if a native capability is needed) a trait method — which every shell and
   the fake must then implement.
@@ -110,6 +112,10 @@ core, never back.
   (`feat:`, `fix:`, `docs:`, `refactor:`).
 - Before committing: `cargo test && cargo clippy -- -D warnings && cargo fmt`.
 - Update `docs/DEVLOG.md` alongside non-trivial changes.
+- `skills/jumanji/SKILL.md` is the Claude Code skill for agents that use
+  jumanji; the package installs it and `~/.claude/skills/jumanji` links to
+  that copy. Update it in the same change as any CLI flag, subcommand or
+  rendering capability an agent would use, and bump its `version`.
 
 ## Releasing
 

@@ -316,6 +316,40 @@ subprocess, uploads.
 [docs/publish/](docs/publish/README.md)
 ([D15](docs/publish/README.md#d15-publishing--a-static-site-from-the-core-pipeline-served-behind-a-password-2026-10-28)).
 
+## Checking notes
+
+The reader never fails on a document: a formula it cannot typeset, a diagram
+it cannot draw or a link to nothing degrades in place. `jumanji check` lists
+those places, so an author (or an agent writing Markdown) finds them without
+reading every page:
+
+```sh
+jumanji check docs/
+# docs/model.md:137: invalid LaTeX math: parsing error: unknown primitive command found at "\nosuch"
+# docs/model.md:722: [[Maekawa's theorem]] followed by ( is a wikilink, not a link; write [\[Maekawa's theorem\]](#sources)
+# 2 problems in 29 notes
+```
+
+It reports math and mermaid failures with their reason, dead links and
+embeds, links to anchors the target page does not have, and `[[text]](url)`
+(a wikilink, not a link). It exits with 1 if it finds anything, 0 if not.
+Details in [docs/check/](docs/check/README.md)
+([D16](docs/check/README.md#d16-check--the-readers-own-parse-and-renderers-reported-by-line-2026-12-10)).
+
+## Claude Code skill
+
+[`skills/jumanji/SKILL.md`](skills/jumanji/SKILL.md) teaches a Claude Code
+agent to open its Markdown output in jumanji and to run `jumanji check` on it
+first. The package installs it with the binary, so linking it keeps the skill
+in step with the installed version:
+
+```sh
+ln -s /usr/share/jumanji/skills/jumanji ~/.claude/skills/jumanji
+```
+
+From a checkout instead of the package, link `skills/jumanji` in the
+repository.
+
 ## Configuration
 
 `~/.config/jumanji/config.toml`:
