@@ -95,6 +95,10 @@ Moved to [graph/design.md](graph/design.md#d14-the-document-graph--a-route-spine
 
 Lives in [publish/README.md](publish/README.md#d15-publishing--a-static-site-from-the-core-pipeline-served-behind-a-password-2026-10-28).
 
+### D16: Check — the reader's own parse and renderers, reported by line (2026-12-10)
+
+Lives in [check/README.md](check/README.md#d16-check--the-readers-own-parse-and-renderers-reported-by-line-2026-12-10).
+
 ## Non-goals
 
 Moved to [architecture/README.md](architecture/README.md#non-goals).

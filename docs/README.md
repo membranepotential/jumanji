@@ -47,6 +47,7 @@ anchor to the new home.
 | [D13](architecture/README.md#d13-performance-regressions-are-judged-in-instructions-felt-in-milliseconds-2026-09-02) | Performance regressions are judged in instructions, felt in milliseconds | [architecture/](architecture/README.md) |
 | [D14](graph/design.md#d14-the-document-graph--a-route-spine-with-its-links-fanned-out-2026-09-18) | The document graph — a route spine with its links fanned out | [graph/design.md](graph/design.md) |
 | [D15](publish/README.md#d15-publishing--a-static-site-from-the-core-pipeline-served-behind-a-password-2026-10-28) | Publishing — a static site from the core pipeline, served behind a password | [publish/](publish/README.md) |
+| [D16](check/README.md#d16-check--the-readers-own-parse-and-renderers-reported-by-line-2026-12-10) | Check — the reader's own parse and renderers, reported by line | [check/](check/README.md) |
 
 ## Features with their own docs
 
@@ -61,6 +62,7 @@ anchor to the new home.
 | [obsidian/](obsidian/README.md) | The Obsidian dialect and vault resolution | [D11](obsidian/README.md#d11-obsidian-dialect--vault-resolution-post-10-implemented) |
 | [graph/](graph/README.md) | The document graph (`t`): [README](graph/README.md) (the feature), [interaction model](graph/interaction.md), [design](graph/design.md), [visual reference](graph/mockup.html) | [D14](graph/design.md#d14-the-document-graph--a-route-spine-with-its-links-fanned-out-2026-09-18) |
 | [publish/](publish/README.md) | Publishing a vault as a website: `jumanji publish`, the deploy and the password Worker | [D15](publish/README.md#d15-publishing--a-static-site-from-the-core-pipeline-served-behind-a-password-2026-10-28) |
+| [check/](check/README.md) | `jumanji check`: what in a note would not show as written, by line | [D16](check/README.md#d16-check--the-readers-own-parse-and-renderers-reported-by-line-2026-12-10) |
 
 ## Research
 

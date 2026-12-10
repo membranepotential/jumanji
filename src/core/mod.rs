@@ -2,6 +2,7 @@
 //!
 //! Everything in this module must be testable without a display.
 
+pub mod check;
 pub mod command;
 pub mod config;
 pub mod editor;

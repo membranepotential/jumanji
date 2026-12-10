@@ -9,7 +9,7 @@ content pipeline, modal vim/zathura keys, Obsidian dialect. Linux-first.
 
 ## Now
 
-Shipped through **v1.16.0** (`\tag` in display math).
+Shipped through **v1.17.0** (`jumanji check`).
 
 - **macOS port (issue #1)** — [05-macos-port.md](docs/research/05-macos-port.md);
   tier-2 cfg-gated mac shell. Owner side now: mac scaffold branch.
@@ -21,6 +21,8 @@ Shipped through **v1.16.0** (`\tag` in display math).
 
 ## Done (recent)
 
+- **v1.17.0 / check (2026-12-10)** — `jumanji check PATH…` ([D16](docs/check/README.md));
+  the Claude skill ships in the package (`skills/jumanji/`).
 - **v1.16.0 / math tags (2026-12-10)** — `\tag{…}`/`\tag*{…}` labels, `\notag`/`\nonumber`;
   `\ ` and `~` no longer show "&nbsp;". Asked for by the paperplane docs.
 - **v1.15.2 / window title (2026-11-16, 2588e40)** — the document's header
@@ -35,16 +37,12 @@ Shipped through **v1.16.0** (`\tag` in display math).
   Bench vs v1.13.0: mermaid +6 %, demo +7 % (merman 0.9; accepted).
 - **v1.13.0 (2026-10-19)** — `--no-focus`: `_NET_WM_USER_TIME` = 0 on realize,
   `set_visible` instead of `present()`; for the jumanji skill's wrapper.
-- **v1.12.1 (2026-09-28)** — classDiagram labels overflow instead of clipping
-  (CSS `overflow: visible`); seasoned dependency patch updates.
 - **completion, TOC flash, theme (2026-09-21, 6ce0ace..b47bbf1)** — multi-word
   Tab completion + Shift-Tab; TOC is an overlay (no stale graph frame);
   `resources/theme.example.css` (the built-in colours).
 
 ## Next
 
-0. **`jumanji check`** — lint subcommand for agents: degraded math/diagrams,
-   dead links + anchors, `[[…]](` wikilinks, with file:line. Asked for 2026-12-10.
 1. **Mac shell** — Torsten's, on branch `mac-support`, after their spike;
    `05-macos-port.md` §5.3 is the guide. Owner side: review PRs, keep CI green.
 2. Trim the e2e suite toward what needs a real engine (unit tests now cover

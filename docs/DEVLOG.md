@@ -2,7 +2,36 @@
 
 Newest entries first. Each entry: what happened, what was decided, what's next.
 
-## 2026-12-10 (latest) — `\tag` in display math; control spaces fixed
+## 2026-12-10 (latest) — `jumanji check`; the skill moves into the repo
+
+`jumanji check PATH…` lists what in a set of notes would not show as
+written, as `FILE:LINE: problem`, exit 1 if anything (D16,
+`docs/check/README.md`). `core::check` parses with the reader's options and
+asks the reader's renderers through two new seams, `math::diagnose` (the
+render path now returns a typed `MathError` instead of `None`) and
+`diagram::diagnose`; links resolve as the reader resolves them, anchors
+against the ids of the formatted target page. Rules from the paperplane
+session's report: double-escaped entities in math, and `[[text]](url)` with
+the escaped fix. On the paperplane docs as committed it found the 28
+bracketed citations; on jumanji's demo, exactly its deliberate failures.
+
+Found on the way: an inline `%% … %%` around a wikilink or a formula is not
+a comment in the reader (comments are found within one plain-text run).
+Left as is; noted in D16.
+
+The Claude Code skill (`skills/jumanji/SKILL.md`) now lives here and ships
+in the package (`/usr/share/jumanji/skills/jumanji/`);
+`~/.claude/skills/jumanji` links to the installed copy, so it always
+describes the installed version. It tells agents to run `jumanji check`
+before opening a document. Following Anthropic's skill guidance (progressive
+disclosure), what a document may contain moved to
+`references/authoring.md`, read only when an agent writes a rich document;
+`SKILL.md` keeps the launch rules and `check`, and no longer names this
+machine's setup.
+
+Next: the inline-comment gap, if it bites.
+
+## 2026-12-10 — `\tag` in display math; control spaces fixed
 
 The paperplane docs number 128 display formulas with `\tag{n}`, and every one
 showed "invalid LaTeX math": pulldown-latex 0.8 has no `\tag`. `core::math`

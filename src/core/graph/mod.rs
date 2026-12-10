@@ -183,7 +183,7 @@ pub(crate) fn title_property(block: &str) -> Option<String> {
 
 /// The file a markdown link's `url` names, or `None` for a web link, a
 /// same-document fragment or anything else that is not a local path.
-fn markdown_target(url: &str, dir: &Path) -> Option<PathBuf> {
+pub(crate) fn markdown_target(url: &str, dir: &Path) -> Option<PathBuf> {
     let url = url.split(['#', '?']).next().unwrap_or("");
     if url.is_empty() {
         return None;

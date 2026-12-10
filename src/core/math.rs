@@ -36,6 +36,50 @@ enum Display {
     Block,
 }
 
+/// Why a formula did not render. The reader shows none of this (it degrades
+/// to the source); `core::check` reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MathError {
+    /// pulldown-latex rejected the source; its own message.
+    Latex(String),
+    /// An unbalanced group or environment (pulldown-latex panics on these).
+    Unbalanced,
+    /// A second `\tag` in one formula.
+    SecondTag,
+    /// `\tag` without a braced label.
+    TagWithoutLabel,
+    /// `\tag` in inline math.
+    TagInInline,
+}
+
+impl std::fmt::Display for MathError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Latex(message) => f.write_str(message),
+            Self::Unbalanced => f.write_str("unbalanced group or environment"),
+            Self::SecondTag => f.write_str("more than one \\tag in one formula"),
+            Self::TagWithoutLabel => f.write_str("\\tag without a braced label"),
+            Self::TagInInline => f.write_str("\\tag is allowed only in display math ($$…$$)"),
+        }
+    }
+}
+
+/// Render one formula as the reader would: its MathML, or why it fails.
+/// What `core::check` asks.
+pub fn diagnose(latex: &str, display_math: bool) -> Result<String, MathError> {
+    render_tagged(latex, Display::of(display_math))
+}
+
+impl Display {
+    fn of(display_math: bool) -> Self {
+        if display_math {
+            Self::Block
+        } else {
+            Self::Inline
+        }
+    }
+}
+
 /// AST pass: replace every `NodeValue::Math` node with an inline raw-HTML node
 /// holding its MathML (or a degraded error span). Returns `true` if the document
 /// contained any math, so the pipeline can include the math stylesheet + fonts
@@ -83,13 +127,14 @@ impl Tag<'_> {
 /// Cut the equation-numbering commands pulldown-latex does not know out of
 /// `latex`: `\tag{…}` / `\tag*{…}` (at most one per formula, as amsmath allows
 /// for a single equation) and `\notag` / `\nonumber` (dropped: jumanji numbers
-/// nothing on its own). Returns the remaining source and the tag, or `None` if
-/// the source is malformed for this purpose (a second tag, a tag without a
-/// braced label), which the caller degrades like any other render failure.
+/// nothing on its own). Returns the remaining source and the tag, or the error
+/// for a source that is malformed for this purpose (a second tag, a tag
+/// without a braced label), which the caller degrades like any other render
+/// failure.
 ///
 /// The scan tokenises control sequences, so `\\tag` is a line break followed
 /// by the letters "tag", and `\tagx` is a different (unknown) command.
-fn split_tag(latex: &str) -> Option<(String, Option<Tag<'_>>)> {
+fn split_tag(latex: &str) -> Result<(String, Option<Tag<'_>>), MathError> {
     let mut body = String::with_capacity(latex.len());
     let mut tag = None;
     let mut rest = latex;
@@ -110,13 +155,13 @@ fn split_tag(latex: &str) -> Option<(String, Option<Tag<'_>>)> {
             "notag" | "nonumber" => rest = tail,
             "tag" => {
                 if tag.is_some() {
-                    return None;
+                    return Err(MathError::SecondTag);
                 }
                 let (starred, tail) = match tail.strip_prefix('*') {
                     Some(t) => (true, t),
                     None => (false, tail),
                 };
-                let (label, tail) = braced(tail.trim_start())?;
+                let (label, tail) = braced(tail.trim_start()).ok_or(MathError::TagWithoutLabel)?;
                 let label = label.trim();
                 tag = Some(if starred {
                     Tag::Bare(label)
@@ -133,7 +178,7 @@ fn split_tag(latex: &str) -> Option<(String, Option<Tag<'_>>)> {
         }
     }
     body.push_str(rest);
-    Some((body, tag))
+    Ok((body, tag))
 }
 
 /// Split `{group}rest` into the group's content and `rest`, honouring nested
@@ -158,27 +203,23 @@ fn braced(s: &str) -> Option<(&str, &str)> {
 
 /// Render one math node to MathML, or degrade to its source on any failure.
 fn render_or_degrade(math: &NodeMath) -> String {
-    let display = if math.display_math {
-        Display::Block
-    } else {
-        Display::Inline
-    };
-    render_tagged(&math.literal, display).unwrap_or_else(|| degrade(&math.literal, display))
+    let display = Display::of(math.display_math);
+    render_tagged(&math.literal, display).unwrap_or_else(|_| degrade(&math.literal, display))
 }
 
-/// Render a formula that may carry a `\tag`, or `None` on any failure. A tag
+/// Render a formula that may carry a `\tag`, or why it fails. A tag
 /// is valid only in display math (as in amsmath and KaTeX); there the label
 /// goes into its own column of a `.math-tagged` grid, so the equation stays
 /// centred and the label sits at the right edge.
-fn render_tagged(latex: &str, display: Display) -> Option<String> {
+fn render_tagged(latex: &str, display: Display) -> Result<String, MathError> {
     let (body, tag) = split_tag(latex)?;
     match (tag, display) {
         (None, _) => render_untagged(&body, display),
-        (Some(_), Display::Inline) => None,
+        (Some(_), Display::Inline) => Err(MathError::TagInInline),
         (Some(tag), Display::Block) => {
             let mathml = render_mathml(&body, Display::Block)?;
             let label = render_mathml(&tag.latex(), Display::Inline)?;
-            Some(format!(
+            Ok(format!(
                 "<span class=\"math-scroll math-tagged\">\
                    <span class=\"math-tagged__body\">{mathml}</span>\
                    <span class=\"math-tag\">{label}</span>\
@@ -188,8 +229,8 @@ fn render_tagged(latex: &str, display: Display) -> Option<String> {
     }
 }
 
-/// Render a formula without a tag, or `None` on any failure.
-fn render_untagged(latex: &str, display: Display) -> Option<String> {
+/// Render a formula without a tag, or why it fails.
+fn render_untagged(latex: &str, display: Display) -> Result<String, MathError> {
     match render_mathml(latex, display)? {
         // Wrap display math in a block-level scroll container so a wide equation
         // (big matrix, long alignment) scrolls inside its own box rather than
@@ -199,22 +240,22 @@ fn render_untagged(latex: &str, display: Display) -> Option<String> {
         // `<p>` (a `<div>` would force the browser to split the paragraph) while
         // still establishing the scroll box.
         mathml if display == Display::Block => {
-            Some(format!("<span class=\"math-scroll\">{mathml}</span>"))
+            Ok(format!("<span class=\"math-scroll\">{mathml}</span>"))
         }
-        mathml => Some(mathml),
+        mathml => Ok(mathml),
     }
 }
 
-/// Render LaTeX to a `<math>` fragment, or `None` on any render failure.
+/// Render LaTeX to a `<math>` fragment, or why it fails.
 ///
-/// Two failure modes are handled, both as `None`:
+/// Two failure modes are handled:
 /// - **panic** — an unbalanced `\begin`/group makes pulldown-latex's writer
 ///   `panic!` on its end-of-input stack check; `catch_unwind` contains it.
 /// - **inline `<merror>`** — a recoverable parser error (an unknown command,
 ///   say) is emitted by pulldown-latex as an inline `<merror>` element. We treat
 ///   its presence as a failure so degradation is uniform with `diagram.rs`
 ///   (source shown as code + note) rather than a half-rendered equation.
-fn render_mathml(latex: &str, display: Display) -> Option<String> {
+fn render_mathml(latex: &str, display: Display) -> Result<String, MathError> {
     let mode = match display {
         Display::Inline => DisplayMode::Inline,
         Display::Block => DisplayMode::Block,
@@ -229,15 +270,63 @@ fn render_mathml(latex: &str, display: Display) -> Option<String> {
         let mut out = String::new();
         // push_mathml only fails on a writer I/O error; a `String` sink cannot
         // produce one, so this is effectively infallible here.
-        push_mathml(&mut out, parser, config).ok().map(|()| out)
+        push_mathml(&mut out, parser, config).map(|()| out)
     }))
-    .ok()
-    .flatten()?;
+    .map_err(|_| MathError::Unbalanced)?
+    .expect("writing MathML into a String cannot fail");
 
-    if rendered.contains("<merror") {
-        None
-    } else {
-        Some(fix_space_entity(rendered))
+    match merror_message(&rendered) {
+        Some(message) => Err(MathError::Latex(message)),
+        None => Ok(fix_space_entity(rendered)),
+    }
+}
+
+/// The message of the first `<merror>` pulldown-latex wrote, unescaped, or
+/// `None` if the output has none. The library writes it as
+/// `<merror …><mtext>message</mtext></merror>`.
+fn merror_message(mathml: &str) -> Option<String> {
+    let at = mathml.find("<merror")?;
+    let text = mathml[at..]
+        .split_once("<mtext>")
+        .and_then(|(_, rest)| rest.split_once("</mtext>"))
+        .map_or("", |(text, _)| text);
+    let text = text
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&amp;", "&");
+    Some(one_line(&text))
+}
+
+/// pulldown-latex's message on one line. It draws the context in a box:
+///
+/// ```text
+/// parsing error: unknown primitive command found
+/// ╭─► context:
+/// │
+/// │ \nosuch
+/// │ ^^^^^^^
+/// ╰────────
+/// ```
+///
+/// which becomes `parsing error: unknown primitive command found at
+/// "\nosuch"`: the first line, and the context line the carets point at.
+fn one_line(message: &str) -> String {
+    let mut lines = message.lines();
+    let first = lines.next().unwrap_or("").trim().to_string();
+    let boxed: Vec<&str> = lines
+        .filter_map(|line| line.strip_prefix('│'))
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let context = boxed
+        .iter()
+        .zip(boxed.iter().skip(1))
+        .find(|(_, next)| next.chars().all(|c| c == '^'))
+        .map(|(context, _)| *context);
+    match context {
+        Some(context) => format!("{first} at \"{context}\""),
+        None => first,
     }
 }
 
@@ -347,7 +436,7 @@ mod tests {
     use super::*;
 
     fn render_inline(latex: &str) -> Option<String> {
-        render_mathml(latex, Display::Inline)
+        render_mathml(latex, Display::Inline).ok()
     }
 
     #[test]
@@ -379,6 +468,19 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_command_reports_the_librarys_message() {
+        let Err(MathError::Latex(message)) =
+            render_mathml("\\thiscommanddoesnotexist", Display::Inline)
+        else {
+            panic!("an unknown command must fail with the library's message");
+        };
+        assert_eq!(
+            message,
+            "parsing error: unknown primitive command found at \"…doesnotexist\""
+        );
+    }
+
+    #[test]
     fn unknown_command_degrades_to_none_not_partial_render() {
         // pulldown-latex emits an inline <merror> for an unknown command; we
         // report that as a render failure so degradation is uniform.
@@ -389,14 +491,13 @@ mod tests {
     fn unbalanced_environment_does_not_panic_and_degrades() {
         // A `\begin` with no `\end` makes pulldown-latex's writer panic on its
         // end-of-input stack check; catch_unwind must contain it -> None.
-        assert_eq!(
-            render_mathml("\\begin{pmatrix} a & b", Display::Block),
-            None
-        );
+        // (pulldown-latex 0.8 reports this one as a parse error; the panic
+        // path is still guarded for the shapes it does not.)
+        assert!(render_mathml("\\begin{pmatrix} a & b", Display::Block).is_err());
     }
 
     fn render_display(latex: &str) -> Option<String> {
-        render_tagged(latex, Display::Block)
+        render_tagged(latex, Display::Block).ok()
     }
 
     #[test]
@@ -449,10 +550,14 @@ mod tests {
     fn malformed_tags_degrade() {
         // Two tags on one formula, a tag without a braced label, a tag in
         // inline math (amsmath and KaTeX reject all three).
-        assert_eq!(render_display("a \\tag{1} \\tag{2}"), None);
-        assert_eq!(render_display("a \\tag 1"), None);
-        assert_eq!(render_display("a \\tag{1"), None);
-        assert_eq!(render_tagged("a \\tag{1}", Display::Inline), None);
+        let block = |latex| render_tagged(latex, Display::Block);
+        assert_eq!(block("a \\tag{1} \\tag{2}"), Err(MathError::SecondTag));
+        assert_eq!(block("a \\tag 1"), Err(MathError::TagWithoutLabel));
+        assert_eq!(block("a \\tag{1"), Err(MathError::TagWithoutLabel));
+        assert_eq!(
+            render_tagged("a \\tag{1}", Display::Inline),
+            Err(MathError::TagInInline)
+        );
     }
 
     #[test]
@@ -461,15 +566,15 @@ mod tests {
         // `\tagx` is some other command and stays.
         assert_eq!(
             split_tag("a \\\\tag b \\tagx"),
-            Some(("a \\\\tag b \\tagx".to_owned(), None))
+            Ok(("a \\\\tag b \\tagx".to_owned(), None))
         );
         assert_eq!(
             split_tag("x \\tag { 3 } + \\{y\\}"),
-            Some(("x  + \\{y\\}".to_owned(), Some(Tag::Parens("3"))))
+            Ok(("x  + \\{y\\}".to_owned(), Some(Tag::Parens("3"))))
         );
         assert_eq!(
             split_tag("\\tag{a{b}c}"),
-            Some((String::new(), Some(Tag::Parens("a{b}c"))))
+            Ok((String::new(), Some(Tag::Parens("a{b}c"))))
         );
     }
 

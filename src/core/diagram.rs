@@ -162,6 +162,15 @@ fn render(renderer: &Renderer, source: &str, diagram_id: &str) -> Rendered {
     }
 }
 
+/// Render one mermaid fence as the reader would and say why it fails, or
+/// `None` if it renders. What `core::check` asks.
+pub fn diagnose(source: &str, look: DiagramLook) -> Option<String> {
+    match render(look.renderer(), source, "jumanji-check") {
+        Rendered::Svg(_) => None,
+        Rendered::Failed(reason) => Some(reason),
+    }
+}
+
 /// Turn a merman failure into something a reader can act on.
 ///
 /// merman reports a parse failure as a byte offset into the fence body

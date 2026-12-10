@@ -8,14 +8,14 @@ use gtk::glib;
 
 use jumanji::core::config::{self, Config};
 use jumanji::core::source::Source;
-use jumanji::publish;
 use jumanji::shell;
 use jumanji::shell::gtk::OpenFocus;
+use jumanji::{check, publish};
 
 /// A zathura-inspired markdown reader.
 ///
-/// A subcommand name is never read as a file: open a file named `publish` as
-/// `./publish`.
+/// A subcommand name is never read as a file: open a file named `publish` or
+/// `check` as `./publish`, `./check`.
 // No `help` subcommand: `jumanji help` opens a file named `help`, as it did
 // before there were subcommands.
 #[derive(Debug, Parser)]
@@ -62,6 +62,7 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Commands {
     Publish(publish::Args),
+    Check(check::Args),
 }
 
 impl Cli {
@@ -163,10 +164,12 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     // A subcommand runs without a window, so it returns here, before anything
-    // below can touch GTK, WebKit or D-Bus: `jumanji publish` works with no
-    // display (over ssh).
-    if let Some(Commands::Publish(args)) = &cli.command {
-        return publish::run(args);
+    // below can touch GTK, WebKit or D-Bus: `jumanji publish` and `jumanji
+    // check` work with no display (over ssh).
+    match &cli.command {
+        Some(Commands::Publish(args)) => return publish::run(args),
+        Some(Commands::Check(args)) => return check::run(args),
+        None => {}
     }
 
     // Classify the input: a file path, an explicit `-`, or a bare pipe. `None`
@@ -329,6 +332,15 @@ mod tests {
         ] {
             assert!(try_parse(bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn check_is_a_subcommand_that_takes_one_or_more_paths() {
+        let check = parse(&["check", "a.md", "docs/"]);
+        assert!(matches!(check.command, Some(Commands::Check(_))));
+        assert!(check.file.is_none());
+        assert!(try_parse(&["check"]).is_err());
+        assert_eq!(parse(&["./check"]).file, Some(PathBuf::from("./check")));
     }
 
     #[test]
