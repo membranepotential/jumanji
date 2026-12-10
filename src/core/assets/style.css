@@ -811,6 +811,28 @@ math {
   padding-bottom: 0.2em;
 }
 
+/* A display formula with `\tag{…}`: three columns, the equation in the middle
+ * one and the label at the right edge of the last. The two outer columns share
+ * the free width equally, so the equation stays centred; when space runs short
+ * the right column keeps at least the label's width and the left one gives way
+ * first, so the label never overlaps the equation. */
+.math-tagged {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+
+.math-tagged__body {
+  grid-column: 2;
+}
+
+.math-tag {
+  grid-column: 3;
+  justify-self: end;
+  padding-left: 1em;
+  white-space: nowrap;
+}
+
 /* Graceful degradation for invalid LaTeX (mirrors `.diagram-error`). Inline
  * math degrades to a `.math-error` code span; display math to a block box
  * carrying a small note above the source. Both stay inline-level so they remain

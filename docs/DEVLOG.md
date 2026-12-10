@@ -2,7 +2,26 @@
 
 Newest entries first. Each entry: what happened, what was decided, what's next.
 
-## 2026-11-16 (latest) — idle CPU checked; the DMABUF workaround stays
+## 2026-12-10 (latest) — `\tag` in display math; control spaces fixed
+
+The paperplane docs number 128 display formulas with `\tag{n}`, and every one
+showed "invalid LaTeX math": pulldown-latex 0.8 has no `\tag`. `core::math`
+now cuts `\tag{…}`, `\tag*{…}`, `\notag` and `\nonumber` out of the source
+before the library sees it (a small control-sequence scanner, so `\\tag` is
+a line break and text) and renders the label itself as `\text{(n)}` in the
+third column of a `.math-tagged` grid, which keeps the equation centred. A
+second tag, a tag without braces, or a tag in inline math degrade as before.
+
+Same session: pulldown-latex writes `\ ` and `~` as the double-escaped text
+`&amp;nbsp;`, which showed as "&nbsp;" in 66 paperplane formulas; the output
+now gets `&#160;` instead. Checked on the paperplane docs with
+`jumanji publish`: 128 tags, 0 math errors, 0 `&amp;nbsp;`.
+
+Next: `jumanji check` — a lint subcommand that reports degraded math and
+diagrams, dead links and anchors, and wikilinks followed by `(`, with file
+and line, for agents that write long Markdown.
+
+## 2026-11-16 — idle CPU checked; the DMABUF workaround stays
 
 The reader looked busy while idle in btop. Measured: it is not. Three
 instances sat at 0.1–0.5 % of a core while untouched; the only steady

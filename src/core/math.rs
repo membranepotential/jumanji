@@ -62,6 +62,100 @@ pub fn transform_math<'a>(root: &'a AstNode<'a>) -> bool {
     any
 }
 
+/// An equation tag cut out of a display formula: `\tag{label}` shows
+/// "(label)", `\tag*{label}` shows the label as written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tag<'a> {
+    Parens(&'a str),
+    Bare(&'a str),
+}
+
+impl Tag<'_> {
+    /// The LaTeX that typesets the label, in text mode as amsmath does.
+    fn latex(self) -> String {
+        match self {
+            Tag::Parens(label) => format!("\\text{{({label})}}"),
+            Tag::Bare(label) => format!("\\text{{{label}}}"),
+        }
+    }
+}
+
+/// Cut the equation-numbering commands pulldown-latex does not know out of
+/// `latex`: `\tag{…}` / `\tag*{…}` (at most one per formula, as amsmath allows
+/// for a single equation) and `\notag` / `\nonumber` (dropped: jumanji numbers
+/// nothing on its own). Returns the remaining source and the tag, or `None` if
+/// the source is malformed for this purpose (a second tag, a tag without a
+/// braced label), which the caller degrades like any other render failure.
+///
+/// The scan tokenises control sequences, so `\\tag` is a line break followed
+/// by the letters "tag", and `\tagx` is a different (unknown) command.
+fn split_tag(latex: &str) -> Option<(String, Option<Tag<'_>>)> {
+    let mut body = String::with_capacity(latex.len());
+    let mut tag = None;
+    let mut rest = latex;
+    while let Some(at) = rest.find('\\') {
+        body.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let name_len = after
+            .find(|c: char| !c.is_ascii_alphabetic())
+            .unwrap_or(after.len());
+        let (name, tail) = if name_len == 0 {
+            // A control symbol (`\\`, `\{`, `\,` …): one character, kept.
+            let width = after.chars().next().map_or(0, char::len_utf8);
+            after.split_at(width)
+        } else {
+            after.split_at(name_len)
+        };
+        match name {
+            "notag" | "nonumber" => rest = tail,
+            "tag" => {
+                if tag.is_some() {
+                    return None;
+                }
+                let (starred, tail) = match tail.strip_prefix('*') {
+                    Some(t) => (true, t),
+                    None => (false, tail),
+                };
+                let (label, tail) = braced(tail.trim_start())?;
+                let label = label.trim();
+                tag = Some(if starred {
+                    Tag::Bare(label)
+                } else {
+                    Tag::Parens(label)
+                });
+                rest = tail;
+            }
+            _ => {
+                body.push('\\');
+                body.push_str(name);
+                rest = tail;
+            }
+        }
+    }
+    body.push_str(rest);
+    Some((body, tag))
+}
+
+/// Split `{group}rest` into the group's content and `rest`, honouring nested
+/// braces and the escapes `\{` / `\}`. `None` without a balanced group.
+fn braced(s: &str) -> Option<(&str, &str)> {
+    let inner = s.strip_prefix('{')?;
+    let mut depth = 0usize;
+    let mut chars = inner.char_indices();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next();
+            }
+            '{' => depth += 1,
+            '}' if depth == 0 => return Some((&inner[..i], &inner[i + 1..])),
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Render one math node to MathML, or degrade to its source on any failure.
 fn render_or_degrade(math: &NodeMath) -> String {
     let display = if math.display_math {
@@ -69,7 +163,34 @@ fn render_or_degrade(math: &NodeMath) -> String {
     } else {
         Display::Inline
     };
-    match render_mathml(&math.literal, display) {
+    render_tagged(&math.literal, display).unwrap_or_else(|| degrade(&math.literal, display))
+}
+
+/// Render a formula that may carry a `\tag`, or `None` on any failure. A tag
+/// is valid only in display math (as in amsmath and KaTeX); there the label
+/// goes into its own column of a `.math-tagged` grid, so the equation stays
+/// centred and the label sits at the right edge.
+fn render_tagged(latex: &str, display: Display) -> Option<String> {
+    let (body, tag) = split_tag(latex)?;
+    match (tag, display) {
+        (None, _) => render_untagged(&body, display),
+        (Some(_), Display::Inline) => None,
+        (Some(tag), Display::Block) => {
+            let mathml = render_mathml(&body, Display::Block)?;
+            let label = render_mathml(&tag.latex(), Display::Inline)?;
+            Some(format!(
+                "<span class=\"math-scroll math-tagged\">\
+                   <span class=\"math-tagged__body\">{mathml}</span>\
+                   <span class=\"math-tag\">{label}</span>\
+                 </span>"
+            ))
+        }
+    }
+}
+
+/// Render a formula without a tag, or `None` on any failure.
+fn render_untagged(latex: &str, display: Display) -> Option<String> {
+    match render_mathml(latex, display)? {
         // Wrap display math in a block-level scroll container so a wide equation
         // (big matrix, long alignment) scrolls inside its own box rather than
         // pushing the page horizontally — the same no-page-h-scroll invariant
@@ -77,11 +198,10 @@ fn render_or_degrade(math: &NodeMath) -> String {
         // set to `display:block` in CSS is a valid inline child of the enclosing
         // `<p>` (a `<div>` would force the browser to split the paragraph) while
         // still establishing the scroll box.
-        Some(mathml) if display == Display::Block => {
-            format!("<span class=\"math-scroll\">{mathml}</span>")
+        mathml if display == Display::Block => {
+            Some(format!("<span class=\"math-scroll\">{mathml}</span>"))
         }
-        Some(mathml) => mathml,
-        None => degrade(&math.literal, display),
+        mathml => Some(mathml),
     }
 }
 
@@ -117,7 +237,21 @@ fn render_mathml(latex: &str, display: Display) -> Option<String> {
     if rendered.contains("<merror") {
         None
     } else {
-        Some(rendered)
+        Some(fix_space_entity(rendered))
+    }
+}
+
+/// Undo a double escape in pulldown-latex 0.8: it turns the control space `\ `
+/// and `~` into the text `&nbsp;` and then escapes that text, so the page
+/// would show the letters "&nbsp;". The library escapes every `&` in text
+/// (an `&` in LaTeX source is an alignment tab, never text), so `&amp;nbsp;`
+/// can only come from this bug; it becomes a real no-break space.
+fn fix_space_entity(mathml: String) -> String {
+    const DOUBLE_ESCAPED: &str = "&amp;nbsp;";
+    if mathml.contains(DOUBLE_ESCAPED) {
+        mathml.replace(DOUBLE_ESCAPED, "&#160;")
+    } else {
+        mathml
     }
 }
 
@@ -259,6 +393,91 @@ mod tests {
             render_mathml("\\begin{pmatrix} a & b", Display::Block),
             None
         );
+    }
+
+    fn render_display(latex: &str) -> Option<String> {
+        render_tagged(latex, Display::Block)
+    }
+
+    #[test]
+    fn tag_at_the_end_of_a_display_formula_becomes_a_right_label() {
+        let html = render_display(
+            "n = \\begin{pmatrix} -d_y \\\\ d_x \\end{pmatrix}, \\qquad s(p) = n \\cdot (p - q). \\tag{1}",
+        )
+        .expect("a tagged formula renders");
+        assert!(html.contains("math-tagged"));
+        assert!(html.contains("<span class=\"math-tag\"><math"));
+        assert!(html.contains("(1)"));
+        // The equation itself is unchanged by the tag: no stray "tag" text.
+        assert!(!html.contains(">tag<"));
+        assert!(html.contains("<mtable"));
+    }
+
+    #[test]
+    fn tag_with_a_letter_after_a_multi_line_environment() {
+        let html = render_display(
+            "\\begin{pmatrix} u \\\\ v \\\\ h \\end{pmatrix} = \\begin{pmatrix} x \\\\[2pt] z \\\\[2pt] \\mathbf{x} \\cdot \\mathbf{l} \\end{pmatrix} \\tag{19a}",
+        )
+        .expect("renders");
+        assert!(html.contains("(19a)"));
+    }
+
+    #[test]
+    fn tag_inside_a_cases_row_still_labels_the_formula() {
+        let html = render_display(
+            "f = \\begin{cases} 1 & x > 0 \\\\ 0 & \\text{else} \\tag{2} \\end{cases}",
+        )
+        .expect("renders");
+        assert!(html.contains("(2)"));
+    }
+
+    #[test]
+    fn starred_tag_has_no_parentheses() {
+        let html = render_display("E = mc^2 \\tag*{A.1}").expect("renders");
+        assert!(html.contains("A.1"));
+        assert!(!html.contains("(A.1)"));
+    }
+
+    #[test]
+    fn notag_and_nonumber_are_accepted_and_dropped() {
+        let html = render_display("a = b \\notag").expect("renders");
+        assert!(!html.contains("math-tagged"));
+        assert!(render_display("a = b \\nonumber").is_some());
+    }
+
+    #[test]
+    fn malformed_tags_degrade() {
+        // Two tags on one formula, a tag without a braced label, a tag in
+        // inline math (amsmath and KaTeX reject all three).
+        assert_eq!(render_display("a \\tag{1} \\tag{2}"), None);
+        assert_eq!(render_display("a \\tag 1"), None);
+        assert_eq!(render_display("a \\tag{1"), None);
+        assert_eq!(render_tagged("a \\tag{1}", Display::Inline), None);
+    }
+
+    #[test]
+    fn split_tag_tokenises_control_sequences() {
+        // `\\tag` is a line break then the letters "tag", not a tag command;
+        // `\tagx` is some other command and stays.
+        assert_eq!(
+            split_tag("a \\\\tag b \\tagx"),
+            Some(("a \\\\tag b \\tagx".to_owned(), None))
+        );
+        assert_eq!(
+            split_tag("x \\tag { 3 } + \\{y\\}"),
+            Some(("x  + \\{y\\}".to_owned(), Some(Tag::Parens("3"))))
+        );
+        assert_eq!(
+            split_tag("\\tag{a{b}c}"),
+            Some((String::new(), Some(Tag::Parens("a{b}c"))))
+        );
+    }
+
+    #[test]
+    fn control_space_and_tilde_render_as_a_space_not_the_entity_text() {
+        let html = render_inline("0.08\\ \\text{kg/m}^2 \\cdot a~b").expect("renders");
+        assert!(!html.contains("&amp;"), "double-escaped entity in {html}");
+        assert!(html.contains("&#160;"));
     }
 
     #[test]

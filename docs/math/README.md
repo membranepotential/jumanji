@@ -64,3 +64,16 @@ is 100% Rust ([D3](../architecture/README.md#d3-content-pipeline--100-rust-no-ja
   `.math-scroll` block (a `<span>` set to `display:block`, valid inside the
   enclosing `<p>`) so a wide matrix/alignment scrolls inside its own box, never
   the page — the same mechanism `.table-wrap` and `.mermaid` use.
+- **Equation tags (2026-12-10):** pulldown-latex 0.8 has no `\tag`, so
+  `core::math` cuts the numbering commands out of the source before the
+  library sees it. `\tag{l}` shows "(l)" and `\tag*{l}` shows "l" at the right
+  edge of a display formula, typeset as `\text{…}`; `\notag` and `\nonumber`
+  are dropped. A `.math-tagged` grid (`1fr auto 1fr`) keeps the equation
+  centred and the label clear of it. One tag per formula; a second tag, a tag
+  without a braced label, or a tag in inline math degrades like any other
+  render error (amsmath and KaTeX reject these too). `\label`/`\eqref` are not
+  supported: jumanji does not number equations itself.
+
+- **Control space (2026-12-10):** pulldown-latex 0.8 renders `\ ` and `~` as
+  the escaped text `&amp;nbsp;`, which shows as the letters "&nbsp;".
+  `core::math` replaces that string in the library's output with `&#160;`.
